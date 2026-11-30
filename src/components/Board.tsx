@@ -9,9 +9,6 @@ interface Props {
   abilityOptions: MoveOption[];
   onSquareClick: (r: number, c: number) => void;
   interactive?: boolean;
-  lastMove?: { r: number; c: number } | null;
-  /** برای حالت دیپلوی: فقط این خانه‌ها قابل کلیک‌اند */
-  enabledSquares?: (r: number, c: number) => boolean;
 }
 
 export default function Board({
@@ -21,8 +18,6 @@ export default function Board({
   abilityOptions,
   onSquareClick,
   interactive = true,
-  lastMove = null,
-  enabledSquares,
 }: Props) {
   const moveMap = new Map(moveOptions.map((m) => [`${m.r},${m.c}`, m]));
   const abilityMap = new Map(abilityOptions.map((m) => [`${m.r},${m.c}`, m]));
@@ -36,17 +31,14 @@ export default function Board({
       const mv = moveMap.get(key);
       const ab = abilityMap.get(key);
       const pid = state.board[r][c];
-      const isSel = selected && pid === selected;
-      const enabled = interactive && (!enabledSquares || enabledSquares(r, c));
 
       let cls = `sq ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
-      if (isSel) cls += ' selected';
-      if (mv && mv.captureId) cls += ' target-capture';
+      if (pid && pid === selected) cls += ' selected';
+      if (mv?.captureId) cls += ' target-capture';
       else if (mv) cls += ' target-move';
-      if (ab && ab.captureId) cls += ' target-capture';
+      if (ab?.captureId) cls += ' target-capture';
       else if (ab) cls += ' target-ability';
-      if (enabled && (mv || ab || (enabledSquares && !pid) || (pid && !selected))) cls += ' clickable';
-      if (lastMove && lastMove.r === r && lastMove.c === c) cls += ' last-moved';
+      if (interactive) cls += ' clickable';
 
       squares.push(
         <button
@@ -59,16 +51,13 @@ export default function Board({
       );
 
       if (pid) {
-        const p = state.pieces[pid];
         pieces.push(
           <div
             key={pid}
-            className={`piece ${p.side} ${p.cooldown > 0 ? 'dim' : ''} ${
-              selected === pid ? 'last-moved' : ''
-            }`}
+            className="piece-holder"
             style={{ top: `${r * 12.5}%`, left: `${c * 12.5}%` }}
           >
-            <PieceIcon piece={p} />
+            <PieceIcon piece={state.pieces[pid]} />
           </div>,
         );
       }

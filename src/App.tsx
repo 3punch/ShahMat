@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { aiDeploy, aiDraft } from './game/ai';
-import type { DeployedPiece } from './game/types';
+import type { Army, DeployedPiece } from './game/types';
 import { BUDGET, TEAM_SIZE } from './game/types';
 import DeployScreen from './components/DeployScreen';
 import DraftScreen from './components/DraftScreen';
@@ -19,7 +19,7 @@ export default function App() {
   const [mode, setMode] = useState<'ai' | 'local'>('ai');
   const [draftSide, setDraftSide] = useState<'gold' | 'azure'>('gold');
   const [deploySide, setDeploySide] = useState<'gold' | 'azure'>('gold');
-  const [armies, setArmies] = useState<{ gold: string[]; azure: string[] } | null>(null);
+  const [armies, setArmies] = useState<{ gold: Army; azure: Army } | null>(null);
   const [setups, setSetups] = useState<Setups | null>(null);
 
   const start = (m: 'ai' | 'local') => {
@@ -31,19 +31,19 @@ export default function App() {
     setPhase('draft');
   };
 
-  const onDraftConfirm = (team: string[]) => {
+  const onDraftConfirm = (pieces: string[], kingId: string) => {
     if (draftSide === 'gold') {
       if (mode === 'ai') {
-        const enemy = aiDraft(TEAM_SIZE, BUDGET);
-        setArmies({ gold: team, azure: enemy });
+        const enemy: Army = { pieces: aiDraft(TEAM_SIZE, BUDGET), kingId: 'shah' };
+        setArmies({ gold: { pieces, kingId }, azure: enemy });
         setDeploySide('gold');
         setPhase('deploy');
       } else {
-        setArmies({ gold: team, azure: [] });
+        setArmies({ gold: { pieces, kingId }, azure: { pieces: [], kingId: 'shah' } });
         setDraftSide('azure');
       }
     } else {
-      setArmies((prev) => ({ gold: prev!.gold, azure: team }));
+      setArmies((prev) => ({ ...prev!, azure: { pieces, kingId } }));
       setDeploySide('gold');
       setPhase('deploy');
     }
@@ -52,7 +52,8 @@ export default function App() {
   const onDeployConfirm = (setup: DeployedPiece[]) => {
     if (deploySide === 'gold') {
       if (mode === 'ai') {
-        const enemySetup = aiDeploy(armies!.azure);
+        const enemyArmy = armies!.azure;
+        const enemySetup = aiDeploy(enemyArmy.pieces, enemyArmy.kingId, 'azure');
         setSetups({ gold: setup, azure: enemySetup });
         setPhase('game');
       } else {
@@ -74,34 +75,25 @@ export default function App() {
   if (phase === 'menu') return <MainMenu onChoose={start} />;
 
   if (phase === 'draft') {
-    return (
-      <DraftScreen
-        key={draftSide}
-        side={draftSide}
-        onConfirm={onDraftConfirm}
-      />
-    );
+    return <DraftScreen key={draftSide} side={draftSide} onConfirm={onDraftConfirm} />;
   }
 
   if (phase === 'deploy' && armies) {
+    const army = deploySide === 'gold' ? armies.gold : armies.azure;
     return (
       <DeployScreen
         key={deploySide}
-        army={deploySide === 'gold' ? armies.gold : armies.azure}
+        army={army.pieces}
+        kingId={army.kingId}
         side={deploySide}
         onConfirm={onDeployConfirm}
       />
     );
   }
 
-  if (phase === 'game' && setups && armies) {
+  if (phase === 'game' && setups) {
     return (
-      <GameScreen
-        mode={mode}
-        goldSetup={setups.gold}
-        azureSetup={setups.azure}
-        onExit={toMenu}
-      />
+      <GameScreen mode={mode} goldSetup={setups.gold} azureSetup={setups.azure} onExit={toMenu} />
     );
   }
 

@@ -1,4 +1,4 @@
-import { HEROES } from '../game/heroes';
+import { pieceDef, isKing } from '../game/heroes';
 import type { PieceState } from '../game/types';
 import { toFa } from '../lib/fa';
 
@@ -9,11 +9,15 @@ interface Props {
 }
 
 export function Portrait({ heroId, size = 44 }: { heroId: string; size?: number }) {
-  const hero = HEROES[heroId];
+  const hero = pieceDef(heroId);
   return (
     <div className="portrait" style={{ width: size, height: size, fontSize: size * 0.38 }}>
-      <span>{hero?.name?.charAt(0) ?? '؟'}</span>
-      {hero?.portrait && (
+      {hero?.glyph ? (
+        <span className="glyph">{hero.glyph}</span>
+      ) : (
+        <span>{hero?.name?.charAt(0) ?? '؟'}</span>
+      )}
+      {!hero?.glyph && hero?.portrait && (
         <img
           src={`${import.meta.env.BASE_URL}${hero.portrait}`}
           alt={hero.name}
@@ -42,7 +46,7 @@ export function CrownIcon() {
 }
 
 export default function PieceIcon({ piece, showStatus = true, size }: Props) {
-  const isShah = piece.heroId === 'shah';
+  const crowned = isKing(piece.heroId);
   const status: string[] = [];
   if (showStatus && piece.shieldUntil) status.push('st-shield');
   if (showStatus && piece.rootedUntil) status.push('st-root');
@@ -55,7 +59,7 @@ export default function PieceIcon({ piece, showStatus = true, size }: Props) {
     >
       <div className="piece-disc">
         <Portrait heroId={piece.heroId} />
-        {isShah && <CrownIcon />}
+        {crowned && <CrownIcon />}
         {showStatus && piece.cooldown > 0 && (
           <span className="badge cd" title="نوبت تا آماده‌شدن قابلیت">
             {toFa(piece.cooldown)}
@@ -70,5 +74,5 @@ export default function PieceIcon({ piece, showStatus = true, size }: Props) {
 }
 
 export function heroTitle(heroId: string): string {
-  return HEROES[heroId]?.name ?? heroId;
+  return pieceDef(heroId)?.name ?? heroId;
 }

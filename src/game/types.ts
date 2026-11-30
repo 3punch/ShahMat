@@ -2,6 +2,12 @@
 
 export type Side = 'gold' | 'azure';
 
+/** نقش مهره روی صفحه؛ مهره‌ی عادی و اساطیریِ هم‌نقش را می‌توان با هم عوض کرد */
+export type Role = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn';
+
+/** تبار مهره: عادی (شطرنجی) یا اساطیری (شاهنامه‌ای) */
+export type Family = 'standard' | 'mythic';
+
 export interface MoveOption {
   r: number;
   c: number;
@@ -59,6 +65,13 @@ export interface DeployedPiece {
   c: number;
 }
 
+export interface Army {
+  /** هشت مهره‌ی انتخابی (بدون شاه) */
+  pieces: string[];
+  /** شاهِ انتخابی: مهره‌ی عادی یا کی‌خسرو */
+  kingId: string;
+}
+
 export type AbilityArg = {
   targetPieceId?: string;
   r?: number;
@@ -87,17 +100,40 @@ export interface AbilityDef {
 }
 
 export type MoveStep =
-  | { kind: 'slide'; dr: number; dc: number; range: number; fwd?: boolean }
-  | { kind: 'jump'; dr: number; dc: number; fwd?: boolean };
+  | {
+      kind: 'slide';
+      dr: number;
+      dc: number;
+      range: number;
+      /** حرکت رو‌به‌جلو نسبت به جهت سپاه */
+      fwd?: boolean;
+      /** فقط به خانه‌ی خالی (مثل گام مستقیم سرباز شطرنج) */
+      quiet?: boolean;
+      /** فقط با گرفتن (مثل ضربه‌ی مورب سرباز شطرنج) */
+      captureOnly?: boolean;
+    }
+  | {
+      kind: 'jump';
+      dr: number;
+      dc: number;
+      fwd?: boolean;
+      quiet?: boolean;
+      captureOnly?: boolean;
+    };
 
 export interface HeroDef {
   id: string;
   name: string;
   cost: number;
+  role: Role;
+  family: Family;
   steps: MoveStep[];
   moveText: string;
-  ability: AbilityDef;
+  /** مهره‌های عادی شطرنج قابلیت فعال ندارند */
+  ability?: AbilityDef;
   portrait: string;
+  /** نماد شطرنجی برای مهره‌های عادی */
+  glyph?: string;
   bio: string;
 }
 
@@ -105,3 +141,14 @@ export const TEAM_SIZE = 8;
 export const BUDGET = 24;
 export const MAX_COPIES = 2;
 export const BOARD_SIZE = 8;
+
+export const ROLE_ORDER: Role[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
+
+export const ROLE_LABEL: Record<Role, string> = {
+  king: 'شاه',
+  queen: 'وزیر',
+  rook: 'رخ',
+  bishop: 'فیل',
+  knight: 'اسب',
+  pawn: 'سرباز',
+};

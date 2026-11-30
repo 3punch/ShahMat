@@ -1,19 +1,20 @@
 import { useState } from 'react';
-import { HEROES } from '../game/heroes';
+import { isKing, pieceDef } from '../game/heroes';
 import type { DeployedPiece } from '../game/types';
 import { BOARD_SIZE } from '../game/types';
-import { sideName, toFa } from '../lib/fa';
-import { Portrait } from './PieceIcon';
+import { sideName, sideTitle, toFa } from '../lib/fa';
+import { CrownIcon, Portrait } from './PieceIcon';
 
 interface Props {
   army: string[];
+  kingId: string;
   side: 'gold' | 'azure';
   onConfirm: (setup: DeployedPiece[]) => void;
 }
 
-export default function DeployScreen({ army, side, onConfirm }: Props) {
+export default function DeployScreen({ army, kingId, side, onConfirm }: Props) {
   const homeRows = side === 'gold' ? [6, 7] : [0, 1];
-  const tray: string[] = ['shah', ...army];
+  const tray: string[] = [kingId, ...army];
   const [placed, setPlaced] = useState<DeployedPiece[]>([]);
   const [selectedHero, setSelectedHero] = useState<string | null>(null);
 
@@ -43,7 +44,7 @@ export default function DeployScreen({ army, side, onConfirm }: Props) {
     <div className="screen">
       <div className="screen-head">
         <div>
-          <h2>آرایش سپاه {sideName(side)}</h2>
+          <h2>آرایش سپاه {sideTitle(side)}</h2>
           <p>
             مهره‌ها را روی دو ردیف خودی بچین. اول از سمت راست یک مهره انتخاب کن، بعد روی خانه بزن. برای برداشتن مهره،
             روی خانه‌اش بزن.
@@ -75,17 +76,7 @@ export default function DeployScreen({ army, side, onConfirm }: Props) {
                         <div className={`piece ${side}`} style={{ top: 0, left: 0, width: '100%', height: '100%' }}>
                           <div className="piece-disc">
                             <Portrait heroId={piece.heroId} />
-                            {piece.heroId === 'shah' && (
-                              <svg className="crown" viewBox="0 0 48 40" fill="none">
-                                <path
-                                  d="M4 34 L2 10 L14 20 L24 4 L34 20 L46 10 L44 34 Z"
-                                  fill="#f6d774"
-                                  stroke="#8a6a14"
-                                  strokeWidth="2.5"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                            )}
+                            {isKing(piece.heroId) && <CrownIcon />}
                           </div>
                         </div>
                       )}
@@ -111,7 +102,7 @@ export default function DeployScreen({ army, side, onConfirm }: Props) {
                 disabled={remaining(id) <= 0}
               >
                 <Portrait heroId={id} size={44} />
-                <span>{HEROES[id].name}</span>
+                <span>{pieceDef(id).name}</span>
                 <span className="cnt">×{toFa(remaining(id))}</span>
               </button>
             ))}

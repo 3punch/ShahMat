@@ -11,7 +11,7 @@ import {
   reviveCandidates,
 } from '../game/engine';
 import { aiPlan } from '../game/ai';
-import { HEROES } from '../game/heroes';
+import { pieceDef } from '../game/heroes';
 import type { DeployedPiece, GameState, MoveOption } from '../game/types';
 import { sideName, toFa } from '../lib/fa';
 import Board from './Board';
@@ -67,7 +67,7 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
   }, [state, humanTurn]);
 
   const sel = selected ? state.pieces[selected] : null;
-  const selHero = sel ? HEROES[sel.heroId] : null;
+  const selHero = sel ? pieceDef(sel.heroId) : null;
   const moveOptions: MoveOption[] = selected && !targeting ? legalMoves(state, selected) : [];
   const abilityOptions: MoveOption[] = targeting ? abilityTargets(state, targeting.pieceId) : [];
 
@@ -77,8 +77,8 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
     if (targeting) {
       const opts = abilityTargets(state, targeting.pieceId);
       const hit = opts.find((o) => o.r === r && o.c === c);
-      const ab = HEROES[state.pieces[targeting.pieceId].heroId].ability;
-      if (!hit) {
+      const ab = pieceDef(state.pieces[targeting.pieceId].heroId).ability;
+      if (!hit || !ab) {
         setTargeting(null);
         return;
       }
@@ -125,6 +125,7 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
     if (!selected || !sel || !selHero) return;
     if (!canUseAbility(state, selected)) return;
     const ab = selHero.ability;
+    if (!ab) return;
     if (ab.target === 'self') {
       setState((prev) => afterAction(applyAbility(prev, selected, {})));
       return;
@@ -138,7 +139,7 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
     setTargeting({ pieceId: selected });
   }
 
-  const targetingHero = targeting ? HEROES[state.pieces[targeting.pieceId].heroId] : null;
+  const targetingHero = targeting ? pieceDef(state.pieces[targeting.pieceId].heroId) : null;
   const readyAbilities = Object.values(state.pieces).filter(
     (p) => p.alive && p.side === state.turn && canUseAbility(state, p.id),
   ).length;
@@ -156,7 +157,7 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
         />
         {targeting && (
           <p className="hint" style={{ textAlign: 'center', marginTop: 10 }}>
-            حالت هدف‌گیری: <b style={{ color: 'var(--teal)' }}>{targetingHero?.ability.name}</b> — روی هدف بزن یا برای
+            حالت هدف‌گیری: <b style={{ color: 'var(--teal)' }}>{targetingHero?.ability?.name}</b> — روی هدف بزن یا برای
             لغو، دوباره روی صفحه بزن.
           </p>
         )}
@@ -211,17 +212,26 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
               <div className="stat-row">
                 <span className="tag">حرکت: {selHero.moveText}</span>
               </div>
-              <button
-                className="ability-btn"
-                disabled={!humanTurn || !canUseAbility(state, sel.id) || !!targeting}
-                onClick={startAbility}
-              >
-                ✦ {selHero.ability.name}
-              </button>
-              <p className="ability-desc">
-                {selHero.ability.text}
-                {sel.cooldown > 0 ? ` (آماده پس از ${toFa(sel.cooldown)} نوبت دیگر)` : ' — آماده‌ی استفاده'}
-              </p>
+              {selHero.ability ? (
+                <>
+                  <button
+                    className="ability-btn"
+                    disabled={!humanTurn || !canUseAbility(state, sel.id) || !!targeting}
+                    onClick={startAbility}
+                  >
+                    ✦ {selHero.ability.name}
+                  </button>
+                  <p className="ability-desc">
+                    {selHero.ability.text}
+                    {sel.cooldown > 0 ? ` (آماده پس از ${toFa(sel.cooldown)} نوبت دیگر)` : ' — آماده‌ی استفاده'}
+                  </p>
+                </>
+              ) : (
+                <p className="ability-desc">
+                  این مهره‌ی عادی قابلیت ویژه ندارد؛ تنها با حرکت و گرفتن می‌جنگد.
+                  {selHero.id === 'pawn' ? ' در ردیف آخر وزیر می‌شود.' : ''}
+                </p>
+              )}
             </>
           ) : (
             <p className="hint">
@@ -304,7 +314,7 @@ export default function GameScreen({ mode, goldSetup, azureSetup, onExit }: Prop
                   }}
                 >
                   <Portrait heroId={p.heroId} size={38} />
-                  {HEROES[p.heroId].name}
+                  {pieceDef(p.heroId).name}
                 </button>
               ))}
             </div>

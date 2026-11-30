@@ -1,5 +1,5 @@
 import { toFa } from '../lib/fa';
-import { HEROES } from './heroes';
+import { isKing, pieceDef } from './heroes';
 import type {
   AbilityArg,
   DeployedPiece,
@@ -72,7 +72,7 @@ export function canMoveNow(s: GameState, p: PieceState): boolean {
 export function legalMoves(s: GameState, pieceId: string): MoveOption[] {
   const p = s.pieces[pieceId];
   if (!p || !canMoveNow(s, p)) return [];
-  const hero = HEROES[p.heroId];
+  const hero = pieceDef(p.heroId);
   const boost = s.flags.bijanBuff === pieceId ? 2 : 0;
   const out: MoveOption[] = [];
   const seen = new Set<string>();
@@ -91,8 +91,9 @@ export function legalMoves(s: GameState, pieceId: string): MoveOption[] {
       const nc = p.c + st.dc;
       if (!onBoard(nr, nc)) continue;
       const occ = s.board[nr][nc];
-      if (!occ) push(nr, nc);
-      else {
+      if (!occ) {
+        if (!st.captureOnly) push(nr, nc);
+      } else if (!st.quiet) {
         const op = s.pieces[occ];
         if (op.side !== p.side && !isProtected(s, op)) push(nr, nc, occ);
       }
@@ -103,10 +104,10 @@ export function legalMoves(s: GameState, pieceId: string): MoveOption[] {
         if (!onBoard(nr, nc)) break;
         const occ = s.board[nr][nc];
         if (!occ) {
-          push(nr, nc);
+          if (!st.captureOnly) push(nr, nc);
         } else {
           const op = s.pieces[occ];
-          if (op.side !== p.side && !isProtected(s, op)) push(nr, nc, occ);
+          if (!st.quiet && op.side !== p.side && !isProtected(s, op)) push(nr, nc, occ);
           break;
         }
       }
@@ -123,9 +124,9 @@ function capturePiece(s: GameState, captor: PieceState, targetId: string): void 
   s.captured.push(targetId);
   s.log.push({
     side: captor.side,
-    text: `${HEROES[captor.heroId].name}، ${HEROES[target.heroId].name} را از میدان به در کرد.`,
+    text: `${pieceDef(captor.heroId).name}، ${pieceDef(target.heroId).name} را از میدان به در کرد.`,
   });
-  if (target.heroId === 'shah') {
+  if (isKing(target.heroId)) {
     s.winner = captor.side;
     s.log.push({
       side: 'system',
@@ -144,7 +145,7 @@ export function movePiece(s0: GameState, pieceId: string, r: number, c: number):
 
   const isBonus = s.flags.movesUsed > 0;
   const from = { r: p.r, c: p.c };
-  const heroName = HEROES[p.heroId].name;
+  const heroName = pieceDef(p.heroId).name;
 
   if (isBonus) {
     s.flags.bonusMoves = s.flags.bonusMoves.filter((id) => id !== pieceId);
@@ -162,6 +163,15 @@ export function movePiece(s0: GameState, pieceId: string, r: number, c: number):
 
   if (!mv.captureId) {
     s.log.push({ side: p.side, text: `${heroName} به خانه‌ی ${squareName(r, c)} رفت.` });
+  }
+
+  // ارتقای سرباز عادی در ردیف آخر
+  if (p.heroId === 'pawn') {
+    const lastRow = p.side === 'gold' ? 0 : BOARD_SIZE - 1;
+    if (r === lastRow) {
+      p.heroId = 'queen';
+      s.log.push({ side: p.side, text: 'سرباز به ردیف آخر رسید و وزیر شد!' });
+    }
   }
 
   // شور جنگ سهراب: با گرفتن، حرکت جایزه
@@ -184,12 +194,12 @@ export function squareName(r: number, c: number): string {
 }
 
 /** خانه‌های هدف قابلیت (برای هایلایت UI). captureId شناسه‌ی مهره‌ی هدف است. */
-export function abilityTargets(s0: GameState, pieceId: string): MoveOption[] {
-  const s = s0;
+export function abilityTargets(s: GameState, pieceId: string): MoveOption[] {
   const p = s.pieces[pieceId];
   if (!p || !p.alive || s.flags.abilityUsed || p.cooldown > 0 || s.winner) return [];
   if (p.side !== s.turn) return [];
-  const ab = HEROES[p.heroId].ability;
+  const ab = pieceDef(p.heroId).ability;
+  if (!ab) return [];
   const out: MoveOption[] = [];
 
   switch (ab.target) {
@@ -234,7 +244,7 @@ export function abilityTargets(s0: GameState, pieceId: string): MoveOption[] {
     case 'enemy-swap': {
       for (const q of Object.values(s.pieces)) {
         if (
-          q.alive && q.side !== p.side && q.heroId !== 'shah' &&
+          q.alive && q.side !== p.side && !isKing(q.heroId) &&
           chebyshev(p, q) <= (ab.range ?? 1)
         ) {
           out.push({ r: q.r, c: q.c, captureId: q.id });
@@ -287,17 +297,30 @@ export function canUseAbility(s: GameState, pieceId: string): boolean {
   if (!p || !p.alive || s.winner) return false;
   if (p.side !== s.turn) return false;
   if (s.flags.abilityUsed || p.cooldown > 0) return false;
-  const ab = HEROES[p.heroId].ability;
+  const ab = pieceDef(p.heroId).ability;
+  if (!ab) return false;
   if (ab.id === 'bijan-rage' && s.flags.movesUsed > 0) return false; // باید قبل از حرکت باشد
-  if (ab.id === 'zal-revive') return abilityTargets(s, pieceId).length > 0;
   return abilityTargets(s, pieceId).length > 0;
+}
+
+/** جای دو مهره را روی صفحه عوض می‌کند */
+function swapPlaces(s: GameState, a: PieceState, b: PieceState): void {
+  const ar = a.r;
+  const ac = a.c;
+  a.r = b.r;
+  a.c = b.c;
+  b.r = ar;
+  b.c = ac;
+  s.board[a.r][a.c] = a.id;
+  s.board[b.r][b.c] = b.id;
 }
 
 export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): GameState {
   const s = cloneState(s0);
   const p = s.pieces[pieceId];
   if (!p || !canUseAbility(s, pieceId)) return s;
-  const ab = HEROES[p.heroId].ability;
+  const ab = pieceDef(p.heroId).ability;
+  if (!ab) return s0;
 
   switch (ab.id) {
     case 'rostam-strike':
@@ -320,13 +343,19 @@ export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): G
       });
       break;
     }
-    case 'esf-chain': {
+    case 'esf-chain':
+    case 'afrasiab-command': {
       if (!arg.targetPieceId) return s0;
       const target = s.pieces[arg.targetPieceId];
       const ok = abilityTargets(s, pieceId).some((t) => t.captureId === arg.targetPieceId);
       if (!ok || !target) return s0;
       target.rootedUntil = s.turnNumber + 2;
-      s.log.push({ side: p.side, text: `زنجیر اسفندیار، ${HEROES[target.heroId].name} را قفل کرد.` });
+      s.log.push({
+        side: p.side,
+        text: `${ab.id === 'afrasiab-command' ? 'فرمان توران' : 'زنجیر اسفندیار'}، ${
+          pieceDef(target.heroId).name
+        } را زمین‌گیر کرد.`,
+      });
       break;
     }
     case 'siavash-fire': {
@@ -340,7 +369,7 @@ export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): G
       const target = s.pieces[arg.targetPieceId];
       if (!ok || !target) return s0;
       target.shieldUntil = s.turnNumber + 2;
-      s.log.push({ side: p.side, text: `سپر خاندان بر سر ${HEROES[target.heroId].name} نشست.` });
+      s.log.push({ side: p.side, text: `سپر خاندان بر سر ${pieceDef(target.heroId).name} نشست.` });
       break;
     }
     case 'gordafarid-trick': {
@@ -348,14 +377,7 @@ export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): G
       const ok = abilityTargets(s, pieceId).some((t) => t.captureId === arg.targetPieceId);
       const target = s.pieces[arg.targetPieceId];
       if (!ok || !target) return s0;
-      const tr = target.r;
-      const tc = target.c;
-      target.r = p.r;
-      target.c = p.c;
-      p.r = tr;
-      p.c = tc;
-      s.board[p.r][p.c] = p.id;
-      s.board[target.r][target.c] = target.id;
+      swapPlaces(s, p, target);
       s.log.push({ side: p.side, text: 'نیرنگ جنگ! گردافرید جایش را با دشمن عوض کرد.' });
       break;
     }
@@ -364,14 +386,7 @@ export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): G
       const ok = abilityTargets(s, pieceId).some((t) => t.captureId === arg.targetPieceId);
       const target = s.pieces[arg.targetPieceId];
       if (!ok || !target) return s0;
-      const tr = target.r;
-      const tc = target.c;
-      target.r = p.r;
-      target.c = p.c;
-      p.r = tr;
-      p.c = tc;
-      s.board[p.r][p.c] = p.id;
-      s.board[target.r][target.c] = target.id;
+      swapPlaces(s, p, target);
       s.log.push({ side: p.side, text: 'آرایش سپاه! طوس با هم‌تیمی‌اش جابه‌جا شد.' });
       break;
     }
@@ -409,7 +424,7 @@ export function applyAbility(s0: GameState, pieceId: string, arg: AbilityArg): G
       s.board[r][c] = capturedId;
       s.captured = s.captured.filter((id) => id !== capturedId);
       s.reviveUsed[pieceId] = true;
-      s.log.push({ side: p.side, text: `مهر سیمرغ! ${HEROES[fallen.heroId].name} به میدان بازگشت.` });
+      s.log.push({ side: p.side, text: `مهر سیمرغ! ${pieceDef(fallen.heroId).name} به میدان بازگشت.` });
       break;
     }
     case 'royal-inspiration':
@@ -454,7 +469,7 @@ export function endTurn(s0: GameState): GameState {
 }
 
 export function armyCost(heroIds: string[]): number {
-  return heroIds.reduce((sum, id) => sum + (HEROES[id]?.cost ?? 0), 0);
+  return heroIds.reduce((sum, id) => sum + (pieceDef(id)?.cost ?? 0), 0);
 }
 
 function freshBoard(): (string | null)[][] {

@@ -1,4 +1,4 @@
-import { HEROES } from './heroes';
+import { DRAFTABLE_HEROES, isKing, pieceDef } from './heroes';
 import {
   abilityTargets,
   applyAbility,
@@ -15,7 +15,7 @@ export interface AiPlan {
   move?: { pieceId: string; r: number; c: number };
 }
 
-const pieceValue = (p: PieceState): number => HEROES[p.heroId]?.cost ?? 1;
+const pieceValue = (p: PieceState): number => pieceDef(p.heroId)?.cost ?? 1;
 
 function threatened(s: GameState, p: PieceState): boolean {
   if (isProtected(s, p)) return false;
@@ -30,7 +30,7 @@ function threatened(s: GameState, p: PieceState): boolean {
 
 function distanceToEnemyShah(s: GameState, p: PieceState): number {
   const enemyShah = Object.values(s.pieces).find(
-    (q) => q.alive && q.heroId === 'shah' && q.side !== p.side,
+    (q) => q.alive && isKing(q.heroId) && q.side !== p.side,
   );
   if (!enemyShah) return 0;
   return Math.max(Math.abs(p.r - enemyShah.r), Math.abs(p.c - enemyShah.c));
@@ -42,14 +42,15 @@ function pickAbility(s: GameState, side: Side): { pieceId: string; arg: AbilityA
 
   for (const p of mine) {
     if (!canUseAbility(s, p.id)) continue;
-    const ab = HEROES[p.heroId].ability;
+    const ab = pieceDef(p.heroId).ability;
+    if (!ab) continue;
     const targets = abilityTargets(s, p.id);
 
     if (ab.id === 'rostam-strike' || ab.id === 'arash-arrow' || ab.id === 'kaman-shot') {
       for (const t of targets) {
         if (!t.captureId) continue;
         const victim = s.pieces[t.captureId];
-        const score = victim.heroId === 'shah' ? 10000 : pieceValue(victim) * 14;
+        const score = isKing(victim.heroId) ? 10000 : pieceValue(victim) * 14;
         if (!best || score > best.score) best = { pieceId: p.id, arg: { targetPieceId: t.captureId }, score };
       }
     } else if (ab.id === 'esf-chain') {
@@ -142,8 +143,7 @@ function pickMove(s: GameState, side: Side): { pieceId: string; r: number; c: nu
 
 /** چیدن تیم خودکار برای حریف کامپیوتر با همان بودجه */
 export function aiDraft(teamSize: number, budget: number): string[] {
-  const roster = Object.values(HEROES).filter((h) => h.id !== 'shah');
-  const pool = [...roster].sort(() => Math.random() - 0.5);
+  const pool = [...DRAFTABLE_HEROES].sort(() => Math.random() - 0.5);
   const team: string[] = [];
   let left = budget;
 
@@ -168,20 +168,21 @@ function countOf(arr: string[], v: string): number {
   return arr.filter((x) => x === v).length;
 }
 
-/** آرایش خودکار: شاه وسط ردیف جلویی خودی، بقیه پراکنده */
-export function aiDeploy(army: string[]): { heroId: string; r: number; c: number }[] {
-  const rows = [6, 7];
+/** آرایش خودکار: شاه وسط ردیف جلو‌یی خودی، بقیه پراکنده */
+export function aiDeploy(army: string[], kingId = 'shah', side: Side = 'gold'): { heroId: string; r: number; c: number }[] {
+  const backRow = side === 'gold' ? 7 : 0;
+  const frontRow = side === 'gold' ? 6 : 1;
   const slots: { r: number; c: number }[] = [];
-  for (const r of rows) for (let c = 0; c < 8; c++) slots.push({ r, c });
-  // اولویت: شاه در (7,3) یا نزدیک‌ترین
+  for (const r of [frontRow, backRow]) for (let c = 0; c < 8; c++) slots.push({ r, c });
+  // اولویت: شاه در وسط ردیف پشتی
   const shuffled = slots.sort(() => Math.random() - 0.5);
   const out: { heroId: string; r: number; c: number }[] = [];
 
-  const shahSlot = shuffled.findIndex((s) => s.r === 7 && (s.c === 3 || s.c === 4));
+  const shahSlot = shuffled.findIndex((s) => s.r === backRow && (s.c === 3 || s.c === 4));
   const shahPos = shahSlot >= 0 ? shuffled.splice(shahSlot, 1)[0] : shuffled.pop()!;
-  out.push({ heroId: 'shah', r: shahPos.r, c: shahPos.c });
+  out.push({ heroId: kingId, r: shahPos.r, c: shahPos.c });
 
-  const ordered = [...army].sort((a, b) => (HEROES[b].cost ?? 0) - (HEROES[a].cost ?? 0));
+  const ordered = [...army].sort((a, b) => (pieceDef(b)?.cost ?? 0) - (pieceDef(a)?.cost ?? 0));
   for (const heroId of ordered) {
     const pos = shuffled.pop();
     if (!pos) break;
